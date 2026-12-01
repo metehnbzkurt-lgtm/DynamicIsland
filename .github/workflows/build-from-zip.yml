@@ -1,3 +1,4 @@
+
 name: Build Android APK from uploaded ZIP
 
 on:
@@ -11,7 +12,9 @@ permissions:
 
 jobs:
   build:
+    name: Build DynamicIsland Ultra
     runs-on: ubuntu-latest
+
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -23,21 +26,25 @@ jobs:
           java-version: "17"
 
       - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
+        uses: android-actions/setup-android@v4
+        with:
+          packages: "platform-tools"
 
       - name: Install Android SDK 35
         run: |
           sdkmanager "platforms;android-35" "build-tools;35.0.0"
-          yes | sdkmanager --licenses
 
       - name: Extract uploaded project ZIP
         run: |
           test -f "DynamicIsland-Ultra-Alpha1-CI.zip"
           mkdir -p extracted
           unzip -q "DynamicIsland-Ultra-Alpha1-CI.zip" -d extracted
+
           PROJECT_DIR="$(find extracted -type f -name settings.gradle.kts -print -quit | xargs dirname)"
+
           test -n "$PROJECT_DIR"
           echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
+
           echo "Project root: $PROJECT_DIR"
 
       - name: Set up Gradle
@@ -46,7 +53,8 @@ jobs:
           gradle-version: "8.7"
 
       - name: Build Debug APK
-        run: gradle -p "$PROJECT_DIR" :app:assembleDebug --no-daemon --stacktrace
+        run: |
+          gradle -p "$PROJECT_DIR" :app:assembleDebug --no-daemon --stacktrace
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
