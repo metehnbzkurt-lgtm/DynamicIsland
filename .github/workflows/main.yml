@@ -1,0 +1,49 @@
+name: Build APK from ZIP
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: ZIP dosyasını aç
+        run: |
+          mkdir -p work
+          if ls *.zip >/dev/null 2>&1; then
+            for z in *.zip; do unzip -oq "$z" -d work; done
+          else
+            cp -r . work/
+          fi
+
+      - name: Proje klasörünü bul
+        id: p
+        run: |
+          S=$(find work \( -name settings.gradle.kts -o -name settings.gradle \) | head -n1)
+          echo "dir=$(dirname "$S")" >> "$GITHUB_OUTPUT"
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 8.7
+
+      - name: Derle
+        working-directory: ${{ steps.p.outputs.dir }}
+        run: |
+          if [ -f gradlew ]; then
+            chmod +x gradlew
+            ./gradlew assembleDebug --no-daemon
+          else
+            gradle assembleDebug --no-daemon
+          fi
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: APK
+          path: work/**/build/outputs/apk/debug/*.apk
