@@ -1,10 +1,10 @@
 
-name: Build Android APK from uploaded ZIP
+name: Build Android APK from ZIP
 
 on:
   push:
     paths:
-      - "DynamicIsland-Ultra-Alpha1-CI.zip"
+      - "**.zip"
   workflow_dispatch:
 
 permissions:
@@ -34,17 +34,42 @@ jobs:
         run: |
           sdkmanager "platforms;android-35" "build-tools;35.0.0"
 
-      - name: Extract uploaded project ZIP
+      - name: Find and extract project ZIP
         run: |
-          test -f "DynamicIsland-Ultra-Alpha1-CI.zip"
+          echo "Repository files:"
+          find . -maxdepth 3 -type f | sort
+
+          ZIP_FILE="$(find . -type f -name 'DynamicIsland-Ultra-Alpha1-CI.zip' -print -quit)"
+
+          if [ -z "$ZIP_FILE" ]; then
+            ZIP_FILE="$(find . -type f -iname '*.zip' \
+              ! -name 'github-workflows-folder.zip' \
+              ! -path './.git/*' -print -quit)"
+          fi
+
+          if [ -z "$ZIP_FILE" ]; then
+            echo "ERROR: No project ZIP found in repository."
+            exit 1
+          fi
+
+          echo "Selected ZIP: $ZIP_FILE"
+
           mkdir -p extracted
-          unzip -q "DynamicIsland-Ultra-Alpha1-CI.zip" -d extracted
+          unzip -q "$ZIP_FILE" -d extracted
 
-          PROJECT_DIR="$(find extracted -type f -name settings.gradle.kts -print -quit | xargs dirname)"
+          SETTINGS_FILE="$(find extracted -type f \
+            \( -name settings.gradle.kts -o -name settings.gradle \) \
+            -print -quit)"
 
-          test -n "$PROJECT_DIR"
+          if [ -z "$SETTINGS_FILE" ]; then
+            echo "ERROR: Android Gradle project not found in ZIP."
+            find extracted -maxdepth 4 -type f
+            exit 1
+          fi
+
+          PROJECT_DIR="$(dirname "$SETTINGS_FILE")"
+
           echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
-
           echo "Project root: $PROJECT_DIR"
 
       - name: Set up Gradle
@@ -54,7 +79,8 @@ jobs:
 
       - name: Build Debug APK
         run: |
-          gradle -p "$PROJECT_DIR" :app:assembleDebug --no-daemon --stacktrace
+          gradle -p "$PROJECT_DIR" :app:assembleDebug \
+            --no-daemon --stacktrace
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
